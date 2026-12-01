@@ -47,6 +47,7 @@ rm -rf "${WORK_DIR}/tmp" "${OUT_PMTILES}"
 mkdir -p "${WORK_DIR}/tmp"
 
 docker run --rm \
+  -u "$(id -u):$(id -g)" \
   -e "JAVA_TOOL_OPTIONS=-Xmx${JAVA_XMX}" \
   -v "${WORK_DIR}:/work" \
   -v "${SOURCES_DIR}:/sources" \
@@ -93,7 +94,7 @@ cat > "${DIST_DIR}/meta.json" <<JSON
   "sha256": "${SHA256}",
   "built_at": "${BUILT_AT}",
   "osm_source_mtime": "${OSM_MTIME}",
-  "attribution": "© OpenStreetMap contributors (ODbL)",
+  "attribution": "© OpenMapTiles © OpenStreetMap contributors (ODbL)",
   "source_repo": "https://github.com/Hype-App-Team/moscow-tiles"
 }
 JSON
