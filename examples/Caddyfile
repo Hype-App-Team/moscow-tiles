@@ -1,0 +1,29 @@
+# Drop-in Caddy v2 snippet for serving self-hosted moscow.pmtiles
+# IMPORTANT: Do NOT gzip/zstd-compress .pmtiles — HTTP Range requests break if compressed on the fly!
+
+your-domain.example {
+	@not_pmtiles not path /tiles/*.pmtiles
+	encode @not_pmtiles zstd gzip
+
+	handle_path /tiles/* {
+		root * /srv/tiles
+
+		@pmtiles path *.pmtiles
+		header @pmtiles Content-Type "application/vnd.pmtiles"
+		header @pmtiles Cache-Control "public, max-age=3600, stale-while-revalidate=86400"
+		header @pmtiles Accept-Ranges "bytes"
+
+		@pbf path *.pbf
+		header @pbf Content-Type "application/x-protobuf"
+
+		@tile_static path /fonts/* /sprites/*
+		header @tile_static Cache-Control "public, max-age=2592000, immutable"
+
+		@tile_meta path /meta.json
+		header @tile_meta Cache-Control "no-cache"
+
+		file_server {
+			precompressed zstd br gzip
+		}
+	}
+}

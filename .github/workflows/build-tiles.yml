@@ -1,0 +1,115 @@
+name: Monthly PMTiles Build & Release
+
+on:
+  schedule:
+    # Run on the 1st of every month at 03:00 UTC
+    - cron: "0 3 1 * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build & verify only, skip GitHub Release publication"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-moscow-pmtiles
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build & Verify moscow.pmtiles
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free unnecessary runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - name: Install osmium-tool and pmtiles CLI
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends osmium-tool curl ca-certificates
+          PMTILES_VER="1.31.2"
+          curl -fsSL "https://github.com/protomaps/go-pmtiles/releases/download/v${PMTILES_VER}/go-pmtiles_${PMTILES_VER}_Linux_x86_64.tar.gz" \
+            | sudo tar -xz -C /usr/local/bin pmtiles
+          pmtiles version
+          osmium --version
+
+      - name: Resolve current month cache key
+        id: meta
+        run: |
+          echo "ym=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+          echo "tag=v$(date -u +%Y.%m.%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Planetiler static sources (Natural Earth & Water Polygons)
+        uses: actions/cache@v4
+        with:
+          path: sources
+          key: planetiler-sources-${{ steps.meta.outputs.ym }}
+          restore-keys: |
+            planetiler-sources-
+
+      - name: Build and verify moscow.pmtiles
+        env:
+          BOUNDS: "35.2,54.4,40.0,57.0"
+          MAXZOOM: "15"
+          JAVA_XMX: "10g"
+          CLEAN_SOURCE_PBF: "1"
+        run: |
+          chmod +x scripts/build.sh scripts/sync-tiles.sh
+          ./scripts/build.sh
+          ls -lh dist/
+          cat dist/meta.json
+
+      - name: Publish GitHub Release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          SIZE_MB="$(( $(wc -c < dist/moscow.pmtiles) / 1048576 ))"
+          SHA256="$(awk '{print $1}' dist/SHA256SUMS)"
+          cat > release-notes.md <<EOF
+          Automated OpenMapTiles v3 vector basemap build for **Greater Moscow & Central Russia** (\`35.2,54.4,40.0,57.0\`, \`z0–z15\`).
+
+          - **File:** \`moscow.pmtiles\` (\`${SIZE_MB} MB\`)
+          - **SHA-256:** \`${SHA256}\`
+          - **Schema:** \`openmaptiles-v3\` (Planetiler)
+          - **Data attribution:** © OpenStreetMap contributors (ODbL)
+
+          ### Quick Download & Verify
+          \`\`\`bash
+          curl -fsSL https://raw.githubusercontent.com/Hype-App-Team/moscow-tiles/main/scripts/sync-tiles.sh | TILES_DIR=/srv/tiles bash
+          \`\`\`
+
+          *Maintained by [Где хайп? (gdehype.ru)](https://gdehype.ru) · [@where_is_hype_bot](https://t.me/where_is_hype_bot)*
+          EOF
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/moscow.pmtiles dist/meta.json dist/SHA256SUMS --clobber
+            gh release edit "${TAG}" --latest --notes-file release-notes.md
+          else
+            gh release create "${TAG}" dist/moscow.pmtiles dist/meta.json dist/SHA256SUMS \
+              --latest \
+              --title "Moscow PMTiles ${TAG}" \
+              --notes-file release-notes.md
+          fi
+
+      - name: Prune releases older than the latest 2
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          OLD_TAGS=$(gh release list --limit 20 --json tagName --jq '.[2:] | .[].tagName')
+          for t in ${OLD_TAGS}; do
+            echo "Pruning old release ${t}..."
+            gh release delete "${t}" --yes --cleanup-tag || true
+          done

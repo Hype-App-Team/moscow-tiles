@@ -1,0 +1,6 @@
+work/
+sources/
+dist/
+*.pmtiles
+*.osm.pbf
+.DS_Store
