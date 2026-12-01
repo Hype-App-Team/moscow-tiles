@@ -11,13 +11,16 @@ REPO="${REPO:-Hype-App-Team/moscow-tiles}"
 RELEASE_BASE="${RELEASE_BASE:-https://github.com/${REPO}/releases/latest/download}"
 TILES_DIR="${TILES_DIR:-/srv/hype/tiles}"
 FORCE_DOWNLOAD="${FORCE_DOWNLOAD:-0}"
+CURL_CONNECT_TO="${CURL_CONNECT_TO:-}"
+CURL_EXTRA=()
+[ -n "${CURL_CONNECT_TO}" ] && CURL_EXTRA+=(--connect-to "${CURL_CONNECT_TO}")
 
 mkdir -p "${TILES_DIR}"
 TMP_DIR="$(mktemp -d "${TILES_DIR}/.sync.XXXXXX")"
 trap 'rm -rf "${TMP_DIR}"' EXIT
 
 echo "[moscow-tiles] Checking latest release metadata from ${RELEASE_BASE}/meta.json..."
-curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 10 --max-time 30 \
+curl -fsSL "${CURL_EXTRA[@]}" --retry 3 --retry-delay 3 --connect-timeout 10 --max-time 30 \
   "${RELEASE_BASE}/meta.json" -o "${TMP_DIR}/meta.json"
 
 REMOTE_SHA="$(sed -n 's/.*"sha256"[[:space:]]*:[[:space:]]*"\([0-9a-fA-F]\{64\}\)".*/\1/p' "${TMP_DIR}/meta.json" | head -n 1)"
@@ -34,7 +37,7 @@ if [ "${FORCE_DOWNLOAD}" != "1" ] && [ -n "${LOCAL_SHA}" ] && [ "${LOCAL_SHA}" =
 fi
 
 echo "[moscow-tiles] Downloading moscow.pmtiles (target sha256=${REMOTE_SHA:0:16}...)..."
-curl -fSL --retry 4 --retry-delay 5 --connect-timeout 15 --max-time 900 \
+curl -fSL "${CURL_EXTRA[@]}" --retry 4 --retry-delay 5 --connect-timeout 15 --max-time 900 \
   "${RELEASE_BASE}/moscow.pmtiles" -o "${TMP_DIR}/moscow.pmtiles"
 
 MAGIC="$(head -c 7 "${TMP_DIR}/moscow.pmtiles" | tr -d '\0')"
