@@ -50,11 +50,11 @@ docker run --rm \
   -u "$(id -u):$(id -g)" \
   -e "JAVA_TOOL_OPTIONS=-Xmx${JAVA_XMX}" \
   -v "${WORK_DIR}:/work" \
-  -v "${SOURCES_DIR}:/sources" \
+  -v "${SOURCES_DIR}:/data" \
   -v "${DIST_DIR}:/dist" \
   "${PLANETILER_IMAGE}" \
   --osm-path=/work/moscow-region.osm.pbf \
-  --sources-dir=/sources \
+  --download-dir=/data/sources \
   --tmpdir=/work/tmp \
   --bounds="${BOUNDS}" \
   --maxzoom="${MAXZOOM}" \
